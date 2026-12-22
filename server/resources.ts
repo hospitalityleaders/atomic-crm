@@ -15,6 +15,10 @@ type ResourceDefinition = {
   readColumns?: string[];
   searchColumns?: string[];
   readOnly?: boolean;
+  /** Columns a member may change, when not all of them. */
+  writeColumns?: string[];
+  /** Rows are added and removed elsewhere. */
+  managedRows?: boolean;
 };
 
 const commonCompanyColumns = [
@@ -37,6 +41,8 @@ const commonCompanyColumns = [
   "revenue",
   "tax_identifier",
   "logo",
+  "holedo_company_id",
+  "holedo_company_name",
 ];
 const commonContactColumns = [
   "id",
@@ -156,6 +162,8 @@ const resources: Record<string, ResourceDefinition> = {
   },
   sales: {
     table: "sales",
+    readFrom: "sales_summary",
+    managedRows: true,
     columns: [
       "id",
       "crm_user_id",
@@ -166,7 +174,9 @@ const resources: Record<string, ResourceDefinition> = {
       "avatar",
       "disabled",
       "secondary_emails",
+      "read_only",
     ],
+    writeColumns: ["first_name", "last_name", "avatar", "secondary_emails"],
     searchColumns: ["first_name", "last_name", "email"],
   },
   tags: { table: "tags", columns: ["id", "name", "color"] },
@@ -363,7 +373,7 @@ async function getResource(req: Request, res: Response) {
 async function createResource(req: Request, res: Response) {
   const resourceName = String(req.params.resource);
   const resource = definition(resourceName);
-  if (resource.readOnly)
+  if (resource.readOnly || resource.managedRows)
     return res.status(405).json({ error: "Read-only resource" });
   const session = sessionFrom(res);
   if (!canWriteResource(session, resourceName))
@@ -397,7 +407,7 @@ async function updateResource(req: Request, res: Response) {
   const session = sessionFrom(res);
   if (!canWriteResource(session, resourceName))
     return res.status(403).json({ error: "Read-only workspace access" });
-  const columns = resource.columns.filter(
+  const columns = (resource.writeColumns ?? resource.columns).filter(
     (column) => column !== "id" && req.body?.[column] !== undefined,
   );
   if (!columns.length) return getResource(req, res);
@@ -420,7 +430,7 @@ async function updateResource(req: Request, res: Response) {
 async function deleteResource(req: Request, res: Response) {
   const resourceName = String(req.params.resource);
   const resource = definition(resourceName);
-  if (resource.readOnly)
+  if (resource.readOnly || resource.managedRows)
     return res.status(405).json({ error: "Read-only resource" });
   const session = sessionFrom(res);
   if (!canWriteResource(session, resourceName))

@@ -38,6 +38,14 @@ export const frenchCrmMessages = {
         address: "Adresse",
         context: "Contexte",
       },
+      holedo: {
+        title: "Page entreprise Holedo",
+        profile: "Page Holedo : %{name}",
+        find: "Rechercher par nom d'entreprise",
+        unlink: "Dissocier",
+        none: "Aucune page entreprise correspondante sur Holedo.",
+        error: "Holedo est injoignable. Réessayez plus tard.",
+      },
       action: {
         create: "Créer une entreprise",
         edit: "Modifier l'entreprise",
@@ -287,14 +295,8 @@ export const frenchCrmMessages = {
         secondary_email: "E-mail secondaire",
         secondary_emails: "E-mails secondaires",
         administrator: "Admin",
-        disabled: "Désactivé",
-      },
-      create: {
-        error:
-          "Une erreur s'est produite lors de la création de l'utilisateur.",
-        success:
-          "Utilisateur créé. Ils recevront prochainement un email pour définir leur mot de passe.",
-        title: "Créer un nouvel utilisateur",
+        disabled: "N'est plus dans l'entreprise",
+        read_only: "Lecture seule",
       },
       edit: {
         error: "Une erreur s'est produite. Veuillez réessayer.",
@@ -303,7 +305,7 @@ export const frenchCrmMessages = {
         title: "Modifier %{name}",
       },
       action: {
-        new: "Nouvel utilisateur",
+        manage: "Gérer les personnes dans Holedo",
       },
     },
     tasks: {

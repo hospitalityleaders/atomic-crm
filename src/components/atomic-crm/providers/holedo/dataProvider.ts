@@ -129,20 +129,19 @@ export const getDataProvider = () => {
       window.location.assign("/auth/register");
       return { id: "keycloak", email: data.email, password: data.password };
     },
-    async salesCreate(data: SalesFormData) {
-      const response = await api<{ data: any }>(
-        "/api/workspaces/current/members",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            email: data.email,
-            role: data.administrator ? "administrator" : "editor",
-          }),
-        },
-      );
-      return response.data;
+    async salesCreate(_data: SalesFormData): Promise<any> {
+      throw new Error("People are invited in Holedo");
     },
-    async salesUpdate(id: Identifier, data: Partial<SalesFormData>) {
+    async salesUpdate(
+      id: Identifier,
+      { read_only, ...data }: Partial<SalesFormData>,
+    ) {
+      if (read_only !== undefined) {
+        await api(`/api/workspaces/current/members/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ read_only }),
+        });
+      }
       const response = await baseProvider.update("sales", {
         id,
         data,

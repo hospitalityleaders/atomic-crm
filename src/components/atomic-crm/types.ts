@@ -25,6 +25,7 @@ export type SalesFormData = {
   last_name: string;
   administrator: boolean;
   disabled: boolean;
+  read_only?: boolean;
 };
 
 export type Sale = {
@@ -33,6 +34,7 @@ export type Sale = {
   administrator: boolean;
   avatar?: RAFile;
   disabled?: boolean;
+  read_only?: boolean;
   user_id: string;
 
   /**
@@ -68,6 +70,8 @@ export type Company = {
   description: string;
   revenue: string;
   tax_identifier: string;
+  holedo_company_id?: number | null;
+  holedo_company_name?: string | null;
   country: string;
   context_links?: string[];
   nb_contacts?: number;

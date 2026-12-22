@@ -48,6 +48,8 @@ export const generateCompanies = (db: Db, size = 55): Required<Company>[] => {
       tax_identifier: random.alphaNumeric(10),
       country: random.arrayElement(["USA", "France", "UK"]),
       context_links: [],
+      holedo_company_id: null,
+      holedo_company_name: null,
     };
   });
 };

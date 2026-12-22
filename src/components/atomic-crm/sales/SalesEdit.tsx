@@ -45,7 +45,12 @@ export function SalesEdit() {
           }),
         );
       }
-      return dataProvider.salesUpdate(record.id, data);
+      const { first_name, last_name, read_only } = data;
+      return dataProvider.salesUpdate(record.id, {
+        first_name,
+        last_name,
+        ...(read_only !== record.read_only && { read_only }),
+      });
     },
     onSuccess: () => {
       redirect("/sales");

@@ -1,4 +1,4 @@
-import { Globe, Linkedin, Phone } from "lucide-react";
+import { Building2, Globe, Linkedin, Phone } from "lucide-react";
 import {
   useGetIdentity,
   useLocaleState,
@@ -61,7 +61,12 @@ export const CompanyAside = ({ link = "edit" }: CompanyAsideProps) => {
 
 export const CompanyInfo = ({ record }: { record: Company }) => {
   const translate = useTranslate();
-  if (!record.website && !record.linkedin_url && !record.phone_number) {
+  if (
+    !record.website &&
+    !record.linkedin_url &&
+    !record.phone_number &&
+    !record.holedo_company_id
+  ) {
     return null;
   }
 
@@ -100,6 +105,17 @@ export const CompanyInfo = ({ record }: { record: Company }) => {
         <div className="flex flex-row items-center gap-1 min-h-[24px]">
           <Phone className="w-4 h-4" />
           <TextField source="phone_number" />
+        </div>
+      )}
+      {record.holedo_company_id && (
+        <div className="flex flex-row items-center gap-1 min-h-[24px]">
+          <Building2 className="w-4 h-4" />
+          <span>
+            {translate("resources.companies.holedo.profile", {
+              name: record.holedo_company_name,
+              _: "Holedo profile: %{name}",
+            })}
+          </span>
         </div>
       )}
     </AsideSection>
