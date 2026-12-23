@@ -64,6 +64,14 @@ services:
       - holedo-crm-objects:/data
       - ./dev/object-storage/s3.json:/etc/seaweedfs/s3.json:ro
 
+  holedo-api:
+    image: node:22-alpine
+    command: ["node", "/app/server.mjs"]
+    ports:
+      - "8090:8090"
+    volumes:
+      - ./dev/holedo-api/server.mjs:/app/server.mjs:ro
+
 volumes:
   holedo-crm-postgres:
   holedo-crm-keycloak:

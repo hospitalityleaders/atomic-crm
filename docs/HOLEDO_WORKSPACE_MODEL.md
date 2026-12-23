@@ -11,9 +11,10 @@ available to them. The workspace is created automatically when the member first
 opens that application. It belongs to the member, is never owned by an employer
 and cannot contain other members.
 
-When a company purchases an application, that application creates one shared
-company workspace for the company. The company can add multiple members and
-assign application roles such as owner, administrator, editor and viewer.
+A company with a paid Holedo company account has one shared company workspace in
+every application. Its administrators add and remove people in Holedo; an
+application only decides what a member may do in it, such as editing or only
+reading.
 
 A member can use their personal workspace and their company's workspace side by
 side. A workspace switch changes the active tenant; it never copies or moves
@@ -23,8 +24,8 @@ records between workspaces.
 
 - A person has exactly one personal workspace per available application.
 - A personal workspace has exactly one member: its owner.
-- A person may have an active or suspended membership in at most one company
-  organisation at a time.
+- A person may have an active membership in at most one company organisation at
+  a time. The membership of a company they left stays suspended.
 - A company may have many members.
 - Company roles affect only the company workspace. The personal workspace owner
   always remains its owner.
@@ -36,9 +37,12 @@ records between workspaces.
 The Holedo platform is the authority for a person's company organisation. Each
 application projects that organisation into its own company workspace and keeps
 an application-specific membership and role. An application may use its own
-workspace UUID internally, but the company workspace must be bound to the same
-stable Holedo organisation identity when the central organisation integration
-is enabled.
+workspace UUID internally, but the company workspace is bound to the stable
+Holedo company account ID.
+
+Applications read it from `GET /rest/workspaces/me` of the Holedo API with the
+member's access token, at sign-in and every ten minutes after that. When Holedo
+cannot be reached, members keep the access they had and nobody gains any.
 
 ## Data isolation
 
@@ -68,9 +72,12 @@ Holedo CRM applies this contract as follows:
 - object-storage keys are prefixed by workspace and served through short-lived
   signed URLs.
 
-Production company creation and membership should follow the central Holedo
-organisation and application entitlement. CRM self-service company creation is
-only a local/test facility and is disabled in the production Compose file.
+The CRM has no company creation, invitations or member removal of its own. A
+company workspace is created when the first person of a Holedo company account
+signs in. Holedo administrators are administrators here; members can edit unless
+an administrator sets them to read only.
+
+A CRM company can be linked to its public Holedo company profile by ID.
 
 ## Acceptance checklist for every Holedo application
 
@@ -78,9 +85,11 @@ only a local/test facility and is disabled in the production Compose file.
 2. A user can switch between personal and company workspaces without data
    crossing the boundary.
 3. A personal workspace cannot invite another member.
-4. A company administrator can invite users and assign supported roles.
-5. A user who already belongs to one company cannot join a second company.
-6. A conflicting company invitation never prevents the user from signing in to
-   their personal workspace.
+4. People and administrators of a company come from Holedo; the application has
+   no invitations of its own.
+5. Someone removed from the company in Holedo loses the company workspace at the
+   next check.
+6. An unreachable Holedo API never prevents the user from signing in to their
+   personal workspace.
 7. Leaving or changing company preserves the personal workspace and its data.
 8. Direct database access, file access and background work remain tenant scoped.

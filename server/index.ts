@@ -14,11 +14,13 @@ import {
   completeOidcLogin,
   currentAuthMode,
   getCrmSession,
+  holedoAccessToken,
   handleBackchannelLogout,
   logoutCrmSession,
   oidcConfigured,
   switchWorkspace,
 } from "./auth.js";
+import { searchHoledoCompanies } from "./holedo-accounts.js";
 import { db } from "./db.js";
 import { dealsRouter } from "./deals.js";
 import {
@@ -388,6 +390,19 @@ app.post("/api/session/workspace", requireSession, async (req, res) => {
 });
 
 app.use("/api/workspaces", requireSession, workspaceRouter);
+app.get("/api/holedo-companies", requireSession, async (req, res) => {
+  const name = String(req.query.name ?? "")
+    .trim()
+    .slice(0, 200);
+  const accessToken = name ? await holedoAccessToken(req) : null;
+  if (!accessToken) return res.json({ data: [] });
+  try {
+    res.json({ data: await searchHoledoCompanies(name, accessToken) });
+  } catch (error) {
+    console.error("Unable to search Holedo companies:", error);
+    res.status(502).json({ error: "Holedo could not be reached" });
+  }
+});
 app.use("/api/deals", requireSession, dealsRouter);
 app.use("/api/resources", requireSession, resourcesRouter);
 

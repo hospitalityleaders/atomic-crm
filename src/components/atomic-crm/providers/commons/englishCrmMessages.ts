@@ -36,6 +36,14 @@ export const englishCrmMessages = {
         address: "Address",
         context: "Context",
       },
+      holedo: {
+        title: "Holedo company profile",
+        profile: "Holedo profile: %{name}",
+        find: "Find by company name",
+        unlink: "Unlink",
+        none: "No matching company profile on Holedo.",
+        error: "Holedo could not be reached. Try again later.",
+      },
       action: {
         create: "Create Company",
         edit: "Edit company",
@@ -283,13 +291,8 @@ export const englishCrmMessages = {
         secondary_email: "Secondary email",
         secondary_emails: "Secondary emails",
         administrator: "Admin",
-        disabled: "Disabled",
-      },
-      create: {
-        error: "An error occurred while creating the user.",
-        success:
-          "User created. They will soon receive an email to set their password.",
-        title: "Create a new user",
+        disabled: "No longer in the company",
+        read_only: "Can only read",
       },
       edit: {
         error: "An error occurred. Please try again.",
@@ -298,7 +301,7 @@ export const englishCrmMessages = {
         title: "Edit %{name}",
       },
       action: {
-        new: "New user",
+        manage: "Manage people in Holedo",
       },
     },
     tasks: {

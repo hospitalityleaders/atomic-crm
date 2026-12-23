@@ -195,17 +195,6 @@ test("Holedo identity, workspaces and storage work together", async ({
     );
     expect(personalContact.status).toBe(201);
 
-    const personalInvitation = await request(
-      owner.page,
-      "/api/workspaces/current/members",
-      {
-        method: "POST",
-        body: { email: "must-not-join@local.holedo.test", role: "editor" },
-      },
-    );
-    expect(personalInvitation.status).toBe(403);
-    expect(personalInvitation.body.error).toContain("Personal workspaces");
-
     await expect(owner.page.locator("header")).toBeVisible();
     await expect(owner.page.locator('header img[alt="Holedo"]')).toBeVisible();
     await expect(
@@ -229,22 +218,11 @@ test("Holedo identity, workspaces and storage work together", async ({
     expect(runtime.status).toBe(200);
 
     const ownerWorkspaces = await request(owner.page, "/api/workspaces");
-    let company = ownerWorkspaces.body.data.find(
+    const company = ownerWorkspaces.body.data.find(
       (workspace: { name: string }) =>
         workspace.name === "Holedo CI Hotel Group",
     );
-    if (!company) {
-      const createdCompany = await request(
-        owner.page,
-        "/api/workspaces/company",
-        {
-          method: "POST",
-          body: { name: "Holedo CI Hotel Group" },
-        },
-      );
-      expect(createdCompany.status).toBe(201);
-      company = createdCompany.body.data;
-    }
+    expect(company.role).toBe("administrator");
 
     const switchOwner = await request(owner.page, "/api/session/workspace", {
       method: "POST",
@@ -273,18 +251,26 @@ test("Holedo identity, workspaces and storage work together", async ({
     );
     expect(companyContact.status).toBe(201);
 
-    const invitation = await request(
+    const companies = await request(
       owner.page,
-      "/api/workspaces/current/members",
+      "/api/holedo-companies?name=grand",
+    );
+    expect(companies.body.data).toEqual([
+      { id: 1219, name: "Grand Hotel", city: "Lisbon", country: "Portugal" },
+    ]);
+    const linkedCompany = await request(
+      owner.page,
+      "/api/resources/companies",
       {
         method: "POST",
         body: {
-          email: "crm.colleague@local.holedo.test",
-          role: "editor",
+          name: "Grand Hotel",
+          holedo_company_id: 1219,
+          holedo_company_name: "Grand Hotel",
         },
       },
     );
-    expect([201, 202]).toContain(invitation.status);
+    expect(linkedCompany.body.data.holedo_company_id).toBe("1219");
 
     const upload = await request(owner.page, "/api/files", {
       method: "POST",
@@ -359,15 +345,34 @@ test("Holedo identity, workspaces and storage work together", async ({
         ),
       ).toBe(false);
 
-      const secondCompany = await request(
-        colleague.page,
-        "/api/workspaces/company",
-        {
-          method: "POST",
-          body: { name: "A second company" },
-        },
+      const people = await request(
+        owner.page,
+        "/api/resources/sales?perPage=100",
       );
-      expect(secondCompany.status).toBe(409);
+      const colleagueSale = people.body.data.find(
+        (sale: { email: string }) =>
+          sale.email === "crm.colleague@local.holedo.test",
+      );
+      const readOnly = (page: Page, value: boolean) =>
+        request(page, `/api/workspaces/current/members/${colleagueSale.id}`, {
+          method: "PATCH",
+          body: { read_only: value },
+        });
+      expect((await readOnly(colleague.page, false)).status).toBe(403);
+      expect((await readOnly(owner.page, true)).status).toBe(200);
+      const refused = await request(colleague.page, "/api/resources/contacts", {
+        method: "POST",
+        body: { first_name: "Read", last_name: "Only" },
+      });
+      expect(refused.status).toBe(403);
+      expect((await readOnly(owner.page, false)).status).toBe(200);
+
+      const removePerson = await request(
+        owner.page,
+        `/api/resources/sales/${colleagueSale.id}`,
+        { method: "DELETE" },
+      );
+      expect(removePerson.status).toBe(405);
     } finally {
       await colleague.context.close();
     }

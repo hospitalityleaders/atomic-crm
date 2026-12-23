@@ -28,7 +28,8 @@ export async function ensureWorkspaceSale(
        SET email = EXCLUDED.email,
            first_name = EXCLUDED.first_name,
            last_name = EXCLUDED.last_name,
-           administrator = EXCLUDED.administrator
+           administrator = EXCLUDED.administrator,
+           disabled = FALSE
      RETURNING id`,
     [
       workspaceId,

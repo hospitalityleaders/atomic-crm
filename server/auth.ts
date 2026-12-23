@@ -3,7 +3,12 @@ import type { Request, Response } from "express";
 import { createRemoteJWKSet, decodeJwt, jwtVerify } from "jose";
 import * as oidc from "openid-client";
 import { db } from "./db.js";
-import { ensureWorkspaceSale, seedWorkspace } from "./workspaces.js";
+import {
+  applyHoledoAccountsSafely,
+  fetchHoledoAccounts,
+  recheckHoledoAccounts,
+} from "./holedo-accounts.js";
+import { seedWorkspace } from "./workspaces.js";
 
 const sessionCookie = "holedo_crm_session";
 const flowCookie = "holedo_crm_oidc_flow";
@@ -296,6 +301,7 @@ export async function completeOidcLogin(req: Request, res: Response) {
     .map(String)
     .includes(process.env.PLATFORM_ADMIN_ROLE || "holedo-platform-admin");
   const sessionToken = crypto.randomBytes(32).toString("base64url");
+  const accounts = await fetchHoledoAccounts(tokens.access_token);
   const client = await db.connect();
   try {
     await client.query("BEGIN");
@@ -339,62 +345,7 @@ export async function completeOidcLogin(req: Request, res: Response) {
     ]);
     await seedWorkspace(client, workspaceId, userId);
 
-    if (email) {
-      const invitation = await client.query(
-        `SELECT i.id, i.workspace_id, i.role
-         FROM crm_workspace_invitations i
-         JOIN crm_workspaces w ON w.id = i.workspace_id
-         WHERE lower(i.email) = lower($1)
-           AND i.accepted_at IS NULL
-           AND i.revoked_at IS NULL
-           AND i.expires_at > NOW()
-           AND w.workspace_type = 'company'
-           AND NOT EXISTS (
-             SELECT 1
-             FROM crm_workspace_members membership
-             WHERE membership.user_id = $2
-               AND membership.workspace_type = 'company'
-               AND membership.status IN ('active', 'suspended')
-           )
-         ORDER BY i.created_at
-         LIMIT 1`,
-        [email, userId],
-      );
-      if (invitation.rows[0]) {
-        const invited = invitation.rows[0];
-        await client.query(
-          `INSERT INTO crm_workspace_members
-            (workspace_id, workspace_type, user_id, role, status)
-           VALUES ($1, 'company', $2, $3, 'active')
-           ON CONFLICT (workspace_id, user_id) DO UPDATE
-             SET role = EXCLUDED.role, status = 'active', updated_at = NOW()`,
-          [invited.workspace_id, userId, invited.role],
-        );
-        await client.query(
-          "UPDATE crm_workspace_invitations SET accepted_at = NOW() WHERE id = $1",
-          [invited.id],
-        );
-        await client.query(
-          `UPDATE crm_workspace_invitations
-           SET revoked_at = NOW()
-           WHERE lower(email) = lower($1) AND id <> $2
-             AND accepted_at IS NULL AND revoked_at IS NULL`,
-          [email, invited.id],
-        );
-        await client.query("SELECT set_config('app.workspace_id', $1, true)", [
-          invited.workspace_id,
-        ]);
-        await ensureWorkspaceSale(
-          client,
-          invited.workspace_id,
-          userId,
-          ["owner", "administrator"].includes(invited.role),
-        );
-        await client.query("SELECT set_config('app.workspace_id', $1, true)", [
-          workspaceId,
-        ]);
-      }
-    }
+    await applyHoledoAccountsSafely(client, userId, accounts);
     await client.query("DELETE FROM crm_sessions WHERE expires_at <= NOW()");
     await client.query(
       `INSERT INTO crm_sessions
@@ -428,6 +379,46 @@ export async function completeOidcLogin(req: Request, res: Response) {
   res.redirect(302, cleanReturnTo(flow.return_to));
 }
 
+/** A fresh access token for a session. The row lock keeps two requests from using one refresh token. */
+async function accessTokenFor(tokenHash: string) {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    const session = await client.query(
+      `SELECT refresh_token_encrypted FROM crm_sessions
+       WHERE token_hash = $1 AND expires_at > NOW() FOR UPDATE`,
+      [tokenHash],
+    );
+    const refreshToken = decrypt(session.rows[0]?.refresh_token_encrypted);
+    if (!refreshToken) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+    const tokens = await oidc.refreshTokenGrant(
+      await oidcConfiguration(),
+      refreshToken,
+    );
+    if (tokens.refresh_token) {
+      await client.query(
+        "UPDATE crm_sessions SET refresh_token_encrypted = $2 WHERE token_hash = $1",
+        [tokenHash, encrypt(tokens.refresh_token)],
+      );
+    }
+    await client.query("COMMIT");
+    return tokens.access_token;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function holedoAccessToken(req: Request) {
+  const token = parseCookies(req)[sessionCookie];
+  return token && oidcConfigured() ? accessTokenFor(hash(token)) : null;
+}
+
 export async function getCrmSession(req: Request): Promise<CrmSession | null> {
   if (currentAuthMode() === "demo") {
     demoSessionPromise ??= getDemoSession();
@@ -435,6 +426,16 @@ export async function getCrmSession(req: Request): Promise<CrmSession | null> {
   }
   const token = parseCookies(req)[sessionCookie];
   if (!token) return null;
+  const tokenHash = hash(token);
+  await recheckHoledoAccounts(tokenHash, accessTokenFor);
+  // Someone who left the company continues in their personal workspace.
+  await db.query(
+    `UPDATE crm_sessions s SET active_workspace_id = w.id, updated_at = NOW()
+     FROM crm_workspaces w, crm_workspace_members m
+     WHERE s.token_hash = $1 AND w.owner_user_id = s.user_id AND w.workspace_type = 'personal'
+       AND m.workspace_id = s.active_workspace_id AND m.user_id = s.user_id AND m.status <> 'active'`,
+    [tokenHash],
+  );
   const result = await db.query(
     `SELECT u.id AS user_id, u.keycloak_subject, u.email, u.display_name,
             u.platform_admin,
@@ -446,7 +447,7 @@ export async function getCrmSession(req: Request): Promise<CrmSession | null> {
      JOIN crm_workspace_members m
        ON m.workspace_id = w.id AND m.user_id = u.id AND m.status = 'active'
      WHERE s.token_hash = $1 AND s.expires_at > NOW()`,
-    [hash(token)],
+    [tokenHash],
   );
   const row = result.rows[0];
   if (!row) return null;

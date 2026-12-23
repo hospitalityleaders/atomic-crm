@@ -1,19 +1,46 @@
+import { useQuery } from "@tanstack/react-query";
 import { useRecordContext, useTranslate } from "ra-core";
-import { CreateButton } from "@/components/admin/create-button";
 import { DataTable } from "@/components/admin/data-table";
 import { ExportButton } from "@/components/admin/export-button";
 import { List } from "@/components/admin/list";
 import { SearchInput } from "@/components/admin/search-input";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 import { TopToolbar } from "../layout/TopToolbar";
+import { api } from "../providers/holedo/api";
 
 const SalesListActions = () => (
   <TopToolbar>
     <ExportButton />
-    <CreateButton label="resources.sales.action.new" />
+    <ManagePeopleButton />
   </TopToolbar>
 );
+
+/** People join and leave a company in Holedo; its administrators get the way there. */
+const ManagePeopleButton = () => {
+  const translate = useTranslate();
+  const { data } = useQuery({
+    queryKey: ["workspaces"],
+    queryFn: () =>
+      api<{
+        data: { active: boolean; workspace_type: string; role: string }[];
+        membersUrl: string;
+      }>("/api/workspaces"),
+  });
+  const active = data?.data.find((workspace) => workspace.active);
+  if (active?.workspace_type !== "company" || active.role !== "administrator")
+    return null;
+  return (
+    <Button variant="outline" asChild>
+      <a href={data?.membersUrl}>
+        {translate("resources.sales.action.manage", {
+          _: "Manage people in Holedo",
+        })}
+      </a>
+    </Button>
+  );
+};
 
 const filters = [<SearchInput source="q" alwaysOn />];
 
@@ -29,6 +56,13 @@ const OptionsField = (_props: { label?: string | boolean }) => {
           className="border-blue-300 dark:border-blue-700"
         >
           {translate("resources.sales.fields.administrator")}
+        </Badge>
+      )}
+      {record.read_only && (
+        <Badge variant="outline">
+          {translate("resources.sales.fields.read_only", {
+            _: "Can only read",
+          })}
         </Badge>
       )}
       {record.disabled && (
